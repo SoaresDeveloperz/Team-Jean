@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import { equivalentGrams, formatNutrient, nutrientIn, parseAmount, searchFoods, substituteDiff, suggestSubstitutes, type Food } from '@/lib/nutrition'
-import { NUTRITION_SETUP_MESSAGE, type MealItem, type Substitute } from '@/lib/nutrition-plan'
+import { type MealItem, type Substitute } from '@/lib/nutrition-plan'
 import { Alert } from '@/components/ui/alert'
 import { Modal } from '@/components/ui/modal'
 
@@ -69,7 +69,7 @@ export function SubstitutesSheet({ open, onClose, item, mealName, foods, ready, 
             {kcal !== null && <> ({formatNutrient('kcal', kcal)} kcal)</>} por uma destas opções, com as mesmas calorias.
           </p>
 
-          {!ready && <Alert variant="info">{NUTRITION_SETUP_MESSAGE.replace('nutricao-plano.sql', 'nutricao-plano.sql e nutricao-substituicoes.sql')}</Alert>}
+          {!ready && <Alert variant="info">Para usar as substituições, rode o arquivo supabase/nutricao-substituicoes.sql no Supabase.</Alert>}
           {kcal === null && <Alert variant="info">Este alimento não tem calorias na tabela: não dá para calcular a quantidade equivalente.</Alert>}
           {error && <Alert variant="error">{error}</Alert>}
 

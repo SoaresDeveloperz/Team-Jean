@@ -874,7 +874,7 @@ http
       return send(res, 200, { nutricaoDeleteMs, nutricaoDeleteFail })
     }
     if (url.pathname === '/__nutricao/subs-off' || url.pathname === '/__nutricao/subs-on') {
-      substitutesEnabled = url.pathname.endsWith('/on')
+      substitutesEnabled = url.pathname.endsWith('-on')
       return send(res, 200, { substitutesEnabled })
     }
     if (url.pathname === '/__nutricao/seed') {

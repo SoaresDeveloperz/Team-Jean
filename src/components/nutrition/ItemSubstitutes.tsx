@@ -11,12 +11,12 @@ export function ItemSubstitutes({ substitutes, foodName }: { substitutes: Substi
   return (
     <details className="group mt-2">
       <summary
-        aria-label={`Trocar ${foodName} por outro alimento: ${substitutes.length} ${substitutes.length === 1 ? 'opção' : 'opções'}`}
         className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-brand [&::-webkit-details-marker]:hidden"
       >
         <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
         <span>
           Trocar por outro alimento <span className="font-medium text-zinc-500">({substitutes.length})</span>
+          <span className="sr-only"> de {foodName}</span>
         </span>
         <ChevronDown className="h-4 w-4 transition-transform motion-reduce:transition-none group-open:rotate-180" aria-hidden="true" />
       </summary>

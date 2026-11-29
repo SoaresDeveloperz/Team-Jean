@@ -22,6 +22,7 @@ import { AnimatedNumber } from '@/components/ui/animated-number'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Eyebrow, Stagger, Tile } from '@/components/ui/tile'
 import { NutrientDetails } from '@/components/nutrition/NutrientDetails'
+import { ItemSubstitutes } from '@/components/nutrition/ItemSubstitutes'
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 
@@ -282,6 +283,7 @@ export default function StudentNutritionPage() {
                             {item.food.name}
                             {item.portionText && <span className="text-zinc-500"> · {formatNutrient('fat_g', item.grams)} g</span>}
                           </p>
+                          <ItemSubstitutes substitutes={item.substitutes ?? []} foodName={item.food.name} />
                         </li>
                       ))}
                     </ul>

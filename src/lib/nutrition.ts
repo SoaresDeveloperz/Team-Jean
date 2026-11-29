@@ -136,3 +136,45 @@ export function formatMicro(value: number): string {
   // Pouco não é zero: um valor positivo que arredonda para 0 aparece como "< 0,01".
   return value > 0 && Number(text.replace(',', '.')) === 0 ? '< 0,01' : text
 }
+
+// ---- Substituições ---------------------------------------------------------------------------
+// Troca de um alimento por outro com as mesmas calorias: a quantidade equivalente sai da conta
+// (kcal do item ÷ kcal por 100 g do substituto) e o aluno vê quanto de proteína, carboidrato e
+// gordura muda. Alimento sem kcal (ou com 0) na tabela não entra: não dá para igualar.
+export type SubstituteSuggestion = {
+  food: Food
+  grams: number
+  // Diferença em relação ao item original, em gramas de nutriente (positivo = o substituto tem mais).
+  diff: { protein_g: number; carb_g: number; fat_g: number }
+}
+
+// Arredonda para uma medida que dá para pesar: de 5 em 5 g a partir de 25 g, de 1 em 1 abaixo disso.
+const roundPortion = (grams: number) => (grams >= 25 ? Math.round(grams / 5) * 5 : Math.round(grams))
+
+// Gramas do substituto com as mesmas calorias de "grams" do alimento original; null se não der.
+export function equivalentGrams(original: Food, grams: number, substitute: Food): number | null {
+  const target = nutrientIn(original, 'kcal', grams)
+  const per100 = substitute.kcal
+  if (target === null || target <= 0 || per100 === null || per100 <= 0) return null
+  const result = roundPortion((target / per100) * 100)
+  return result >= 1 && result <= 5000 ? result : null
+}
+
+export function substituteDiff(original: Food, grams: number, substitute: Food, substituteGrams: number): SubstituteSuggestion['diff'] {
+  const change = (nutrient: 'protein_g' | 'carb_g' | 'fat_g') =>
+    Math.round(((nutrientIn(substitute, nutrient, substituteGrams) ?? 0) - (nutrientIn(original, nutrient, grams) ?? 0)) * 10) / 10
+  return { protein_g: change('protein_g'), carb_g: change('carb_g'), fat_g: change('fat_g') }
+}
+
+// Sugestões do mesmo grupo da TACO, as mais parecidas em macros primeiro (menor diferença somada).
+export function suggestSubstitutes(original: Food, grams: number, foods: Food[], limit = 6): SubstituteSuggestion[] {
+  const result: SubstituteSuggestion[] = []
+  for (const food of foods) {
+    if (food.id === original.id || !food.group_name || food.group_name !== original.group_name) continue
+    const equal = equivalentGrams(original, grams, food)
+    if (equal === null) continue
+    result.push({ food, grams: equal, diff: substituteDiff(original, grams, food, equal) })
+  }
+  const distance = (item: SubstituteSuggestion) => Math.abs(item.diff.protein_g) + Math.abs(item.diff.carb_g) + Math.abs(item.diff.fat_g)
+  return result.sort((a, b) => distance(a) - distance(b) || a.food.name.localeCompare(b.food.name, 'pt-BR')).slice(0, limit)
+}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'framer-motion'
-import { Leaf, Pencil, Plus, Salad, Trash2, X } from 'lucide-react'
+import { ArrowLeftRight, Leaf, Pencil, Plus, Salad, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { friendlyError } from '@/lib/errors'
 import { formatNutrient, nutrientIn, parseAmount, type Food } from '@/lib/nutrition'
@@ -28,6 +28,7 @@ import { Modal } from '@/components/ui/modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { NutrientDetails } from '@/components/nutrition/NutrientDetails'
 import { FoodPicker } from './FoodPicker'
+import { SubstitutesSheet } from './SubstitutesSheet'
 
 const inputClassName =
   'w-full rounded-2xl border border-line-strong bg-black/40 p-3.5 text-sm text-white placeholder:text-zinc-600 focus:border-brand focus:outline-none'
@@ -76,6 +77,8 @@ export function NutritionPlanEditor({ studentId, studentName }: { studentId: str
   const [busy, setBusy] = useState(false)
   const [foods, setFoods] = useState<Food[] | null>(null)
   const [pickerMeal, setPickerMeal] = useState<string | null>(null)
+  // Janela de substituições: o item aberto (e o nome da refeição dele).
+  const [subsFor, setSubsFor] = useState<{ itemId: string; mealName: string } | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<FormState>(() => formFor(null))
   const [formError, setFormError] = useState('')
@@ -211,18 +214,28 @@ export function NutritionPlanEditor({ studentId, studentName }: { studentId: str
     return job
   }
 
-  const openPicker = async (mealId: string) => {
-    setPickerMeal(mealId)
-    if (foods) return
+  // Lista de alimentos (carrega uma vez): serve ao seletor de alimento e às substituições.
+  const ensureFoods = async (): Promise<boolean> => {
+    if (foods) return true
     announce('Carregando alimentos…')
     // shortcut: busca até 1000 alimentos de uma vez (TACO 597 + os do treinador); paginar se passar disso.
     const { data, error } = await supabase.from('foods').select(FOOD_COLUMNS).order('name', { ascending: true }).limit(1000)
     if (error) {
-      setPickerMeal(null)
       setActionError(friendlyError(error, 'Não foi possível carregar os alimentos'))
-      return
+      return false
     }
     setFoods((data ?? []).map((row) => toFood(row as Record<string, unknown>)))
+    return true
+  }
+
+  const openPicker = async (mealId: string) => {
+    setPickerMeal(mealId)
+    if (!(await ensureFoods())) setPickerMeal(null)
+  }
+
+  const openSubstitutes = async (item: MealItem, mealName: string) => {
+    if (!(await ensureFoods())) return
+    setSubsFor({ itemId: item.id, mealName })
   }
 
   const openForm = () => {
@@ -435,6 +448,7 @@ export function NutritionPlanEditor({ studentId, studentName }: { studentId: str
           meal={meal}
           summary={mealSummary(meal)}
           onAddFood={() => void openPicker(meal.id)}
+          onSubstitutes={(item) => void openSubstitutes(item, meal.name)}
           onRename={(name, time) => run(() => supabase.from('nutrition_meals').update({ name, meal_time: time }).eq('id', meal.id))}
           onDelete={() => setConfirm({ kind: 'meal', meal })}
           onSaveItem={(item, grams, portion) => run(() => supabase.from('nutrition_meal_items').update({ grams, portion_text: portion }).eq('id', item.id))}
@@ -479,6 +493,23 @@ export function NutritionPlanEditor({ studentId, studentName }: { studentId: str
       <Modal open={microsOpen} onClose={() => setMicrosOpen(false)} title="Vitaminas e minerais" description={`Plano de ${firstName}, o dia todo`}>
         <NutrientDetails items={plan.meals.flatMap((meal) => meal.items)} variant="coach" />
       </Modal>
+      <SubstitutesSheet
+        open={subsFor !== null}
+        onClose={() => setSubsFor(null)}
+        item={plan.meals.flatMap((candidate) => candidate.items).find((candidate) => candidate.id === subsFor?.itemId) ?? null}
+        mealName={subsFor?.mealName ?? ''}
+        foods={foods ?? []}
+        ready={plan.substitutesReady}
+        onAdd={(item, food, grams) => {
+          announce(`${food.name} adicionado às substituições de ${item.food.name}`)
+          return run(() => supabase.from('nutrition_item_substitutes').insert({ id: crypto.randomUUID(), item_id: item.id, food_id: food.id, grams, position: Math.min(item.substitutes.length, 20) }))
+        }}
+        onRemove={(item, substitute) => {
+          announce(`${substitute.food.name} tirado das substituições de ${item.food.name}`)
+          return run(() => supabase.from('nutrition_item_substitutes').delete().eq('id', substitute.id))
+        }}
+        onSaveGrams={(substitute, grams) => run(() => supabase.from('nutrition_item_substitutes').update({ grams }).eq('id', substitute.id))}
+      />
       <FoodPicker
         open={pickerMeal !== null && foods !== null}
         onClose={() => setPickerMeal(null)}
@@ -530,6 +561,7 @@ function MealCard({
   meal,
   summary,
   onAddFood,
+  onSubstitutes,
   onRename,
   onDelete,
   onSaveItem,
@@ -538,6 +570,7 @@ function MealCard({
   meal: PlanMeal
   summary: string
   onAddFood: () => void
+  onSubstitutes: (item: MealItem) => void
   onRename: (name: string, time: string | null) => Promise<boolean>
   onDelete: () => void
   onSaveItem: (item: MealItem, grams: number, portion: string | null) => Promise<boolean>
@@ -610,6 +643,7 @@ function MealCard({
                 key={item.id}
                 item={item}
                 mealName={meal.name}
+                onSubstitutes={() => onSubstitutes(item)}
                 onSave={(grams, portion) => onSaveItem(item, grams, portion)}
                 onRemove={() => {
                   // O botão de tirar some com o item: o foco vai para um lugar que continua na tela.
@@ -630,7 +664,7 @@ function MealCard({
   )
 }
 
-function ItemRow({ item, mealName, onSave, onRemove }: { item: MealItem; mealName: string; onSave: (grams: number, portion: string | null) => Promise<boolean>; onRemove: () => unknown }) {
+function ItemRow({ item, mealName, onSave, onRemove, onSubstitutes }: { item: MealItem; mealName: string; onSave: (grams: number, portion: string | null) => Promise<boolean>; onRemove: () => unknown; onSubstitutes: () => void }) {
   const savedGrams = String(item.grams).replace('.', ',')
   const savedPortion = item.portionText ?? ''
   const [grams, setGrams] = useState(savedGrams)
@@ -680,6 +714,9 @@ function ItemRow({ item, mealName, onSave, onRemove }: { item: MealItem; mealNam
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold leading-snug text-white">{item.food.name}</p>
           <p className="text-xs tabular-nums text-zinc-500">{kcal === null ? 'sem kcal na tabela' : `${formatNutrient('kcal', kcal)} kcal`}</p>
+          <button type="button" onClick={onSubstitutes} aria-label={`Substituições de ${where}${item.substitutes.length ? `: ${item.substitutes.length}` : ''}`} className="-ml-1 mt-0.5 flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-xs font-bold text-brand hover:text-white">
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" /> Substituições{item.substitutes.length > 0 && <span className="text-zinc-400"> ({item.substitutes.length})</span>}
+          </button>
         </div>
         <button type="button" onClick={() => void onRemove()} aria-label={`Tirar ${where}`} className={iconButton}>
           <X className="h-4 w-4" aria-hidden="true" />

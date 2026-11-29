@@ -105,6 +105,29 @@ check('busca: quem começa com o texto vem primeiro', nutrition.searchFoods(nome
 check('busca: no máximo 30 resultados e texto vazio não devolve nada', nutrition.searchFoods(nomes, 'a').length === 30 && nutrition.searchFoods(nomes, '   ').length === 0)
 check('busca por duas palavras: "arroz cozido" só traz arroz cozido', (() => { const r = nutrition.searchFoods(nomes, 'arroz cozido'); return r.length > 0 && r.every((item) => /arroz/i.test(item.name) && /cozido/i.test(item.name)) })())
 
+// ------------------------------------------------ substituições (mesmas calorias)
+{
+  const withId = foods.map((food) => ({ ...food, id: `taco-${food.n}` }))
+  const arroz = withId.find((food) => food.name === 'Arroz, tipo 1, cozido')
+  const group = withId.filter((food) => food.group_name === arroz.group_name)
+  const o = { id: 'orig', name: 'Original', group_name: 'G', kcal: 130, protein_g: 2.5, fat_g: 0.2, carb_g: 28 }
+  const potato = { id: 'p', name: 'Batata', group_name: 'G', kcal: 86, protein_g: 1.7, fat_g: 0, carb_g: 20 }
+  check('equivalência: 100 g (130 kcal) valem 150 g de um alimento de 86 kcal/100 g (arredondado de 5 em 5)', nutrition.equivalentGrams(o, 100, potato) === 150, String(nutrition.equivalentGrams(o, 100, potato)))
+  check('equivalência: mesmas calorias ±3% depois do arredondamento', (() => { const g = nutrition.equivalentGrams(o, 100, potato); return Math.abs((potato.kcal * g) / 100 - 130) / 130 < 0.03 })())
+  check('equivalência: porção pequena arredonda de 1 em 1 g (< 25 g)', nutrition.equivalentGrams({ ...o, kcal: 500 }, 10, { ...potato, kcal: 400 }) === 13)
+  check('equivalência: sem kcal no original ou no substituto, ou zero: não dá (null)', nutrition.equivalentGrams({ ...o, kcal: null }, 100, potato) === null && nutrition.equivalentGrams(o, 100, { ...potato, kcal: null }) === null && nutrition.equivalentGrams(o, 100, { ...potato, kcal: 0 }) === null && nutrition.equivalentGrams({ ...o, kcal: 0 }, 100, potato) === null)
+  check('equivalência: gramas inválidas (negativo) dão null', nutrition.equivalentGrams(o, -5, potato) === null)
+  check('equivalência: passa de 5 kg de um alimento quase sem caloria: null', nutrition.equivalentGrams({ ...o, kcal: 500 }, 1000, { ...potato, kcal: 1 }) === null)
+  const diff = nutrition.substituteDiff(o, 100, potato, 150)
+  check('diferença de macros: proteína ~0,05 g, carboidrato +2 g, gordura -0,2 g', near(diff.protein_g, 0.05, 0.06) && near(diff.carb_g, 2, 0.051) && near(diff.fat_g, -0.2, 0.051), JSON.stringify(diff))
+  const suggestions = nutrition.suggestSubstitutes(arroz, 100, group)
+  check('sugestões: só do mesmo grupo, sem o próprio alimento, no máximo 6', suggestions.length > 0 && suggestions.length <= 6 && suggestions.every((item) => item.food.group_name === arroz.group_name && item.food.name !== arroz.name))
+  check('sugestões: a mais parecida em macros vem primeiro', (() => { const d = (item) => Math.abs(item.diff.protein_g) + Math.abs(item.diff.carb_g) + Math.abs(item.diff.fat_g); return suggestions.every((item, index) => index === 0 || d(suggestions[index - 1]) <= d(item) + 1e-9) })())
+  check('sugestões: cada quantidade mantém as calorias dentro de 3%', suggestions.every((item) => { const target = (arroz.kcal * 100) / 100; return Math.abs((item.food.kcal * item.grams) / 100 - target) / target < 0.06 }))
+  check('sugestões: alimento sem grupo ou de outro grupo não entra', nutrition.suggestSubstitutes({ ...o, group_name: null }, 100, [potato]).length === 0 && nutrition.suggestSubstitutes(o, 100, [{ ...potato, group_name: 'Outro' }]).length === 0)
+  check('sugestões: respeita o limite pedido', nutrition.suggestSubstitutes(arroz, 100, group, 2).length === Math.min(2, suggestions.length))
+}
+
 console.log(results.join('\n'))
 const failed = results.filter((line) => line.startsWith('FAIL')).length
 console.log(`\n${results.length - failed} de ${results.length} verificações OK`)

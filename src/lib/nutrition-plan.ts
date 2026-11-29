@@ -10,7 +10,9 @@ export const FOOD_COLUMNS = 'id, name, group_name, kcal, protein_g, fat_g, carb_
 // Nos itens de um plano vêm também os micronutrientes (vitaminas e minerais). Na lista de busca não: são ~600 alimentos.
 export const PLAN_FOOD_COLUMNS = `${FOOD_COLUMNS}, micros`
 
-export type MealItem = { id: string; food: Food; grams: number; portionText: string | null }
+// Alimento que o aluno pode comer no lugar do item, na quantidade equivalente (supabase/nutricao-substituicoes.sql).
+export type Substitute = { id: string; food: Food; grams: number; portionText: string | null }
+export type MealItem = { id: string; food: Food; grams: number; portionText: string | null; substitutes: Substitute[] }
 export type PlanMeal = { id: string; name: string; time: string | null; items: MealItem[] }
 export type Plan = {
   id: string
@@ -21,6 +23,8 @@ export type Plan = {
   notes: string | null
   updatedAt: string
   meals: PlanMeal[]
+  // false = o banco ainda não tem a tabela de substituições (nutricao-substituicoes.sql): a aba mostra um aviso.
+  substitutesReady: boolean
 }
 
 type DbError = { code?: string; message?: string } | null | undefined
@@ -89,9 +93,28 @@ export async function loadPlan(supabase: Supabase, studentId: string): Promise<P
   if (itemsError) fail(itemsError)
   const itemRows = (items ?? []) as unknown as { id: string; meal_id: string; grams: number | string; portion_text: string | null; foods: Record<string, unknown> | null }[]
 
+  // Substituições (arquivo SQL à parte): sem a tabela, o plano abre normal e só a aba avisa.
+  let substitutesReady = true
+  const substituteRows: { id: string; item_id: string; grams: number | string; portion_text: string | null; foods: Record<string, unknown> | null }[] = []
+  if (itemRows.length) {
+    const { data: subs, error: subsError } = await supabase
+      .from('nutrition_item_substitutes')
+      .select(`id, item_id, grams, portion_text, position, foods(${PLAN_FOOD_COLUMNS})`)
+      .in('item_id', itemRows.map((item) => item.id))
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true })
+    if (subsError) {
+      if (isNutritionSetupMissing(subsError)) substitutesReady = false
+      else fail(subsError)
+    } else {
+      substituteRows.push(...((subs ?? []) as unknown as typeof substituteRows))
+    }
+  }
+
   return {
     id: plan.id,
     studentId: plan.student_id,
+    substitutesReady,
     responsibleName: plan.responsible_name,
     targets: { kcal: num(plan.kcal_target), protein_g: num(plan.protein_target_g), carb_g: num(plan.carb_target_g), fat_g: num(plan.fat_target_g) },
     notes: plan.notes ?? null,
@@ -102,7 +125,15 @@ export async function loadPlan(supabase: Supabase, studentId: string): Promise<P
       time: meal.meal_time,
       items: itemRows
         .filter((item) => item.meal_id === meal.id && item.foods)
-        .map((item) => ({ id: item.id, food: toFood(item.foods as Record<string, unknown>), grams: Number(item.grams), portionText: item.portion_text })),
+        .map((item) => ({
+          id: item.id,
+          food: toFood(item.foods as Record<string, unknown>),
+          grams: Number(item.grams),
+          portionText: item.portion_text,
+          substitutes: substituteRows
+            .filter((sub) => sub.item_id === item.id && sub.foods)
+            .map((sub) => ({ id: sub.id, food: toFood(sub.foods as Record<string, unknown>), grams: Number(sub.grams), portionText: sub.portion_text })),
+        })),
     })),
   }
 }
@@ -148,7 +179,10 @@ export function readNutritionCopy(userId: string): Plan | null {
     const copy = JSON.parse(raw) as { savedAt?: number; plan?: Plan } | null
     const plan = copy?.plan
     const fresh = typeof copy?.savedAt === 'number' && Date.now() - copy.savedAt <= COPY_MAX_AGE_MS
-    if (fresh && plan && Array.isArray(plan.meals) && plan.studentId === userId) return plan
+    if (fresh && plan && Array.isArray(plan.meals) && plan.studentId === userId) {
+      // Cópia feita antes das substituições existirem: completa os campos novos.
+      return { ...plan, substitutesReady: plan.substitutesReady ?? false, meals: plan.meals.map((meal) => ({ ...meal, items: meal.items.map((item) => ({ ...item, substitutes: item.substitutes ?? [] })) })) }
+    }
     window.localStorage.removeItem(copyKey(userId))
     return null
   } catch {

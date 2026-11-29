@@ -232,7 +232,9 @@ let nutricaoEnabled = true
 // /__nutricao/delete?ms=1500&fail=1: atrasa ou faz falhar a exclusão de itens do plano (testa a remoção instantânea).
 let nutricaoDeleteMs = 0
 let nutricaoDeleteFail = false
-const NUTRICAO_TABLES = ['foods', 'nutrition_plans', 'nutrition_meals', 'nutrition_meal_items']
+// /__nutricao/subs-off simula o banco sem o nutricao-substituicoes.sql (o resto da nutrição funciona).
+let substitutesEnabled = true
+const NUTRICAO_TABLES = ['foods', 'nutrition_plans', 'nutrition_meals', 'nutrition_meal_items', 'nutrition_item_substitutes']
 const taco = (n, name, group_name, kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, cholesterol_mg, micros = {}) => ({ id: `taco-${n}`, source: 'taco', taco_number: n, name, group_name, kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, cholesterol_mg, micros, created_by: null, created_at: iso(-30) })
 const foods = [
   taco(3, 'Arroz, tipo 1, cozido', 'Cereais e derivados', 128, 2.5, 0.2, 28.1, 1.6, 1, 0, { moisture_pct: 69.1, ash_g: 0.1, ca_mg: 4, mg_mg: 2, mn_mg: 0.3, p_mg: 18, fe_mg: 0.1, k_mg: 15, cu_mg: 0.02, zn_mg: 0.5, retinol_ug: 0, b1_mg: 0, b2_mg: 0, b6_mg: 0, b3_mg: 0 }),
@@ -251,12 +253,13 @@ const foods = [
 const nutrition_plans = []
 const nutrition_meals = []
 const nutrition_meal_items = []
+const nutrition_item_substitutes = []
 
 // /__community/off simula o banco sem o community.sql.
 let communityEnabled = true
 const COMMUNITY_TABLES = ['community_posts', 'community_likes', 'community_comments']
 
-const tables = { profiles, exercises, assigned_workouts, assigned_workout_exercises, workout_sessions, session_sets, notifications, workout_templates, workout_template_exercises, community_posts, community_likes, community_comments, body_measurements, coach_notes, challenges, push_subscriptions, anamneses, student_billing, payments, coach_settings, foods, nutrition_plans, nutrition_meals, nutrition_meal_items }
+const tables = { profiles, exercises, assigned_workouts, assigned_workout_exercises, workout_sessions, session_sets, notifications, workout_templates, workout_template_exercises, community_posts, community_likes, community_comments, body_measurements, coach_notes, challenges, push_subscriptions, anamneses, student_billing, payments, coach_settings, foods, nutrition_plans, nutrition_meals, nutrition_meal_items, nutrition_item_substitutes }
 
 
 // Esquema estrito (colunas e relações comprovadas pelo código antigo).
@@ -285,6 +288,7 @@ const SCHEMA = {
   nutrition_plans: ['id', 'student_id', 'responsible_name', 'kcal_target', 'protein_target_g', 'carb_target_g', 'fat_target_g', 'notes', 'created_by', 'created_at', 'updated_at'],
   nutrition_meals: ['id', 'plan_id', 'name', 'meal_time', 'position', 'created_at'],
   nutrition_meal_items: ['id', 'meal_id', 'food_id', 'grams', 'portion_text', 'position', 'created_at'],
+  nutrition_item_substitutes: ['id', 'item_id', 'food_id', 'grams', 'portion_text', 'position', 'created_at'],
 }
 function columnsOf(table) {
   let columns = SCHEMA[table]
@@ -310,6 +314,7 @@ const RELATIONS = {
   workout_sessions: ['assigned_workouts'],
   workout_template_exercises: ['exercises'],
   nutrition_meal_items: ['foods'],
+  nutrition_item_substitutes: ['foods'],
 }
 
 function splitTopLevel(text) {
@@ -395,7 +400,7 @@ function embed(table, row, select) {
     const exercise = exercises.find((item) => item.id === row.exercise_id)
     out.exercises = exercise ? visibleRow('exercises', exercise) : null
   }
-  if (table === 'nutrition_meal_items' && select.includes('foods(')) {
+  if ((table === 'nutrition_meal_items' || table === 'nutrition_item_substitutes') && select.includes('foods(')) {
     const food = foods.find((item) => item.id === row.food_id)
     out.foods = food ? visibleRow('foods', food) : null
   }
@@ -868,11 +873,16 @@ http
       nutricaoDeleteFail = url.searchParams.get('fail') === '1'
       return send(res, 200, { nutricaoDeleteMs, nutricaoDeleteFail })
     }
+    if (url.pathname === '/__nutricao/subs-off' || url.pathname === '/__nutricao/subs-on') {
+      substitutesEnabled = url.pathname.endsWith('-on')
+      return send(res, 200, { substitutesEnabled })
+    }
     if (url.pathname === '/__nutricao/seed') {
       // Plano da Maria: café da manhã e almoço, com metas.
       nutrition_plans.length = 0
       nutrition_meals.length = 0
       nutrition_meal_items.length = 0
+      nutrition_item_substitutes.length = 0
       nutrition_plans.push({ id: 'plan-maria', student_id: 'u-student', responsible_name: 'Jean Souza', kcal_target: 1800, protein_target_g: 110, carb_target_g: 200, fat_target_g: 55, notes: 'Beba 2 litros de água por dia.', created_by: 'u-admin', created_at: iso(-3), updated_at: iso(-1) })
       nutrition_meals.push(
         { id: 'meal-cafe', plan_id: 'plan-maria', name: 'Café da manhã', meal_time: '07:30', position: 0, created_at: iso(-3) },
@@ -884,6 +894,11 @@ http
         { id: 'item-3', meal_id: 'meal-almoco', food_id: 'taco-3', grams: 150, portion_text: '4 colheres de servir', position: 0, created_at: iso(-3) },
         { id: 'item-4', meal_id: 'meal-almoco', food_id: 'taco-561', grams: 100, portion_text: null, position: 1, created_at: iso(-3, 1) },
         { id: 'item-5', meal_id: 'meal-almoco', food_id: 'taco-410', grams: 120, portion_text: '1 filé', position: 2, created_at: iso(-3, 2) },
+      )
+      // Substituições do arroz (150 g = 192 kcal): 65 g de pão francês e 250 g de batata-doce.
+      nutrition_item_substitutes.push(
+        { id: 'sub-1', item_id: 'item-3', food_id: 'taco-53', grams: 65, portion_text: '1 pão francês e meio', position: 0, created_at: iso(-3) },
+        { id: 'sub-2', item_id: 'item-3', food_id: 'taco-88', grams: 250, portion_text: null, position: 1, created_at: iso(-3, 1) },
       )
       return send(res, 200, { plans: nutrition_plans.length })
     }
@@ -985,7 +1000,7 @@ http
     if (!match || !tables[match[1]]) return send(res, 404, { message: 'not found ' + url.pathname })
     const table = match[1]
     if (lentoEnabled && req.method === 'GET' && table === 'assigned_workouts') await new Promise((resolve) => setTimeout(resolve, 20000))
-    if (NUTRICAO_TABLES.includes(table) && !nutricaoEnabled) {
+    if (NUTRICAO_TABLES.includes(table) && (!nutricaoEnabled || (table === 'nutrition_item_substitutes' && !substitutesEnabled))) {
       return send(res, 404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` })
     }
     if (COMMUNITY_TABLES.includes(table) && !communityEnabled) {
@@ -1032,6 +1047,7 @@ http
         if (table === 'foods') rows = requester ? rows : []
         else if (table === 'nutrition_plans') rows = rows.filter((row) => mine(row.student_id))
         else if (table === 'nutrition_meals') rows = rows.filter((row) => mine(nutrition_plans.find((plan) => plan.id === row.plan_id)?.student_id))
+        else if (table === 'nutrition_item_substitutes') rows = rows.filter((row) => mealIsMine(nutrition_meal_items.find((item) => item.id === row.item_id)?.meal_id))
         else rows = rows.filter((row) => mealIsMine(row.meal_id))
       }
       if (GESTAO_TABLES.includes(table) && !isService(req)) {
@@ -1108,10 +1124,14 @@ http
         if (table === 'nutrition_meal_items') {
           if (!(Number(row.grams) > 0 && Number(row.grams) <= 5000) || (row.portion_text != null && chars(row.portion_text) > 60) || !inRange(row.position, 0, 60)) return 'nutrition_meal_items_check'
         }
+        if (table === 'nutrition_item_substitutes') {
+          if (!(Number(row.grams) > 0 && Number(row.grams) <= 5000) || (row.portion_text != null && chars(row.portion_text) > 60) || !inRange(row.position, 0, 20)) return 'nutrition_item_substitutes_check'
+        }
         return null
       }
       const canWrite = (row) => admin && (table !== 'foods' || row.source === 'custom')
-      const foodInUse = (id) => nutrition_meal_items.some((item) => item.food_id === id)
+      const foodInUse = (id) => nutrition_meal_items.some((item) => item.food_id === id) || nutrition_item_substitutes.some((sub) => sub.food_id === id)
+      const planOfItem = (itemId) => planOfMeal(nutrition_meal_items.find((item) => item.id === itemId)?.meal_id)
       const items = (Array.isArray(body) ? body : [body ?? {}]).map((item) => ({ ...item }))
 
       if (req.method === 'POST') {
@@ -1124,6 +1144,7 @@ http
             nutrition_plans: { id, notes: null, kcal_target: null, protein_target_g: null, carb_target_g: null, fat_target_g: null, created_by: user?.id ?? null, created_at: nowISO(), updated_at: nowISO() },
             nutrition_meals: { id, meal_time: null, position: 0, created_at: nowISO() },
             nutrition_meal_items: { id, portion_text: null, position: 0, created_at: nowISO() },
+            nutrition_item_substitutes: { id, portion_text: null, position: 0, created_at: nowISO() },
           }[table]
           const row = { ...defaults, ...item }
           if (table === 'foods' && (row.source !== 'custom' || row.taco_number != null)) return forbidden()
@@ -1133,7 +1154,12 @@ http
           if (table === 'nutrition_plans' && nutrition_plans.some((plan) => plan.student_id === row.student_id)) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint "nutrition_plans_student_id_key"' })
           if (table === 'nutrition_meals' && !nutrition_plans.some((plan) => plan.id === row.plan_id)) return send(res, 409, { code: '23503', message: 'insert or update on table "nutrition_meals" violates foreign key constraint' })
           if (table === 'nutrition_meal_items' && (!nutrition_meals.some((meal) => meal.id === row.meal_id) || !foods.some((food) => food.id === row.food_id))) return send(res, 409, { code: '23503', message: 'insert or update on table "nutrition_meal_items" violates foreign key constraint' })
+          if (table === 'nutrition_item_substitutes') {
+            if (!nutrition_meal_items.some((entry) => entry.id === row.item_id) || !foods.some((food) => food.id === row.food_id)) return send(res, 409, { code: '23503', message: 'insert or update on table "nutrition_item_substitutes" violates foreign key constraint' })
+            if (nutrition_item_substitutes.some((sub) => sub.item_id === row.item_id && sub.food_id === row.food_id)) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint "nutrition_item_substitutes_unique"' })
+          }
           rows.push(row)
+          if (table === 'nutrition_item_substitutes') touchPlan(planOfItem(row.item_id))
           if (table === 'nutrition_meals') touchPlan(row.plan_id)
           if (table === 'nutrition_meal_items') touchPlan(planOfMeal(row.meal_id))
           saved.push(row)
@@ -1155,6 +1181,7 @@ http
           if (table === 'nutrition_plans') row.updated_at = nowISO()
           if (table === 'nutrition_meals') touchPlan(row.plan_id)
           if (table === 'nutrition_meal_items') touchPlan(planOfMeal(row.meal_id))
+          if (table === 'nutrition_item_substitutes') touchPlan(planOfItem(row.item_id))
         })
         return send(res, 200, wantsObject ? matched[0] ?? null : matched)
       }
@@ -1164,20 +1191,27 @@ http
           if (nutricaoDeleteFail) return send(res, 500, { message: 'boom' })
         }
         if (table === 'foods' && matched.some((row) => foodInUse(row.id))) return send(res, 409, { code: '23503', message: 'update or delete on table "foods" violates foreign key constraint' })
+        const dropSubstitutesOf = (itemId) => nutrition_item_substitutes.splice(0, nutrition_item_substitutes.length, ...nutrition_item_substitutes.filter((sub) => sub.item_id !== itemId))
         for (const row of matched) {
           rows.splice(rows.indexOf(row), 1)
-          // Apagar em cascata: plano leva as refeições, e a refeição leva os itens.
+          // Apagar em cascata: plano leva as refeições, a refeição leva os itens e o item leva as substituições.
           if (table === 'nutrition_plans') {
             for (const meal of nutrition_meals.filter((item) => item.plan_id === row.id)) {
+              nutrition_meal_items.filter((item) => item.meal_id === meal.id).forEach((item) => dropSubstitutesOf(item.id))
               nutrition_meal_items.splice(0, nutrition_meal_items.length, ...nutrition_meal_items.filter((item) => item.meal_id !== meal.id))
               nutrition_meals.splice(nutrition_meals.indexOf(meal), 1)
             }
           }
           if (table === 'nutrition_meals') {
+            nutrition_meal_items.filter((item) => item.meal_id === row.id).forEach((item) => dropSubstitutesOf(item.id))
             nutrition_meal_items.splice(0, nutrition_meal_items.length, ...nutrition_meal_items.filter((item) => item.meal_id !== row.id))
             touchPlan(row.plan_id)
           }
-          if (table === 'nutrition_meal_items') touchPlan(planOfMeal(row.meal_id))
+          if (table === 'nutrition_meal_items') {
+            dropSubstitutesOf(row.id)
+            touchPlan(planOfMeal(row.meal_id))
+          }
+          if (table === 'nutrition_item_substitutes') touchPlan(planOfItem(row.item_id))
         }
         return send(res, 200, matched)
       }

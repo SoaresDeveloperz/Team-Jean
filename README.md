@@ -339,7 +339,8 @@ brasileira, e o app calcula calorias e macros sozinho.
   aparelho, que sai ao sair da conta.
 - **Banco:** rode, nesta ordem, [`supabase/nutricao.sql`](supabase/nutricao.sql),
   [`supabase/nutricao-taco.sql`](supabase/nutricao-taco.sql) e
-  [`supabase/nutricao-plano.sql`](supabase/nutricao-plano.sql) (idempotentes). O aluno lê só o
+  [`supabase/nutricao-plano.sql`](supabase/nutricao-plano.sql) e, para as substituições de alimentos,
+  [`supabase/nutricao-substituicoes.sql`](supabase/nutricao-substituicoes.sql) (idempotentes). O aluno lê só o
   plano dele; só o treinador grava. Alimento que está num plano não é apagado, e o alimento
   próprio em uso não muda de valores. Sem os arquivos, a aba do treinador pede para rodá-los e o
   aluno só vê "ainda não foi montado".
@@ -357,7 +358,7 @@ brasileira, e o app calcula calorias e macros sozinho.
   totais avisam "Total parcial" quando algum alimento não tem o dado, em vez de mostrar 0.
 - **Contas:** `src/lib/nutrition.ts` e `src/lib/nutrition-plan.ts` (`tests/contas-nutricao.mjs`);
   telas: roteiro `nutricao` (com axe); banco: `tests/sql/rls-nutricao.sql` e
-  `tests/sql/rls-nutricao-plano.sql`.
+  `tests/sql/rls-nutricao-plano.sql` e `rls-nutricao-substituicoes.sql`.
 
 ## Testes e CI
 

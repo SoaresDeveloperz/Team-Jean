@@ -378,6 +378,8 @@ brasileira, e o app calcula calorias e macros sozinho.
   casamento. Também roda no roteiro `exercicios`; a auditoria axe das telas dos
   GIFs é o roteiro `exercicios-a11y`. O `pnpm test:build` aponta os GIFs para o
   Supabase falso (`/__gif/`), sem internet.
+- `node tests/contas-progressao.mjs`: confere, sem navegador, a sugestão de carga do dia
+  (`src/lib/progression.ts`; tela no roteiro `progressao`).
 - `node tests/contas-curto.mjs`: confere, sem navegador, as contas da versão curta
   (duração, séries escondidas, regra padrão, estado no aparelho). Também roda no
   roteiro `curto`, que testa as telas com e sem o SQL e sem internet; a auditoria

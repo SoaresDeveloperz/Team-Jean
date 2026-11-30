@@ -13,6 +13,7 @@
     - `exercicios` (`tests/contas-exercicios.mjs` e `tests/e2e-exercicios.cjs`): GIFs dos exercícios no treino, biblioteca do treinador e o banco sem o SQL;
     - `curto` (`tests/contas-curto.mjs` e `tests/e2e-curto.cjs`): "Tenho pouco tempo" (versão curta do treino), com e sem o SQL e sem internet;
     - `trocar` (`tests/contas-trocar.mjs`, `tests/contas-curto.mjs` e `tests/e2e-trocar.cjs`): "Trocar exercício" e marca "Essencial" do Jean, com e sem o SQL;
+    - `progressao` (`tests/contas-progressao.mjs` e `tests/e2e-progressao.cjs`): sugestão de carga do dia no treino (bateu o topo das repetições em todas as séries → sugere subir), sem meta do treinador;
     - `toque` (`tests/e2e-toque.cjs`): fluxo central do aluno em 320 px com letra grande (✓ à vista, toques de 44 px, foco ao finalizar, textos simples);
     - `movimento` (`tests/e2e-movimento.cjs`): animações em CSS e movimento reduzido (nada em loop, sem atraso, sem blur no painel);
     - `painel` (`tests/e2e-painel.cjs`): menu do aluno com 4 abas (5 com plano de alimentação) e Perfil no topo, painel do treinador no celular (o que pede ação primeiro) e lista de alunos em colunas no computador;

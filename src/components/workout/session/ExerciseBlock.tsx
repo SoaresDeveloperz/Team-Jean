@@ -2,10 +2,11 @@
 
 import { memo, useMemo, useState } from 'react'
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
-import { ChevronDown, Flame, Info, Minus, Plus, RefreshCw, Star, Target, Trophy, Video } from 'lucide-react'
+import { ChevronDown, Flame, Info, Minus, Plus, RefreshCw, Star, Target, TrendingUp, Trophy, Video } from 'lucide-react'
 import { SET_TYPES, formatKg } from '@/lib/workouts'
 import { cn } from '@/lib/cn'
 import { canSuggestWarmup } from '@/lib/warmup'
+import { suggestProgression } from '@/lib/progression'
 import { hiddenSetIndexes } from '@/lib/short-workout'
 import { ExerciseMedia, getExerciseMedia } from '@/components/workout/ExerciseMedia'
 import { ExerciseGif } from '@/components/workout/ExerciseGif'
@@ -66,6 +67,16 @@ export const ExerciseBlock = memo(function ExerciseBlock({
   const usedTypes = SET_TYPES.filter((type) => type.value !== 'working' && entries.some((entry) => entry.type === type.value))
   const lastExtra = entries[entries.length - 1]
   const canRemoveExtra = lastExtra?.extra && !lastExtra.completed
+  // Sugestão de subir a carga: só com todas as séries vazias (some ao digitar ou aplicar).
+  const progression = useMemo(() => suggestProgression(entries), [entries])
+  const showProgression = progression !== null && entries.every((entry) => entry.type !== 'working' || entry.weight.trim() === '')
+  const applyProgression = () => {
+    if (!progression) return
+    const value = formatKg(progression.to).replace('.', '')
+    entries.forEach((entry, setIndex) => {
+      if (entry.type === 'working' && !entry.completed && !entry.weight.trim()) onChangeSet(row.id, setIndex, { weight: value })
+    })
+  }
   // Carga-alvo única para as séries com meta (mostrada no cabeçalho).
   const targets = [...new Set(entries.flatMap((entry) => (entry.targetWeight !== null ? [entry.targetWeight] : [])))]
 
@@ -203,6 +214,20 @@ export const ExerciseBlock = memo(function ExerciseBlock({
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
           <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-300">{row.notes}</p>
         </div>
+      )}
+
+      {showProgression && progression && (
+        <button
+          type="button"
+          onClick={applyProgression}
+          className="mx-4 mb-3 flex min-h-11 w-[calc(100%-2rem)] items-center gap-2.5 rounded-2xl border border-brand/30 bg-brand-soft px-3 py-2 text-left text-sm font-bold text-brand transition active:scale-[0.99]"
+        >
+          <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">
+            Você completou todas as repetições com {formatKg(progression.from)} kg. Hoje tente {formatKg(progression.to)} kg
+          </span>
+          <span className="shrink-0 rounded-lg bg-brand px-2 py-1 text-xs text-black">Usar</span>
+        </button>
       )}
 
       <div className="px-2 pb-2" role="table" aria-label={`Séries de ${exercise?.name ?? 'exercício'}`}>

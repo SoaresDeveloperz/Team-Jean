@@ -31,6 +31,8 @@ const SUITES = {
   curto: ['tests/contas-curto.mjs', 'tests/e2e-curto.cjs'],
   // "Trocar exercício" e marca "Essencial": contas puras + telas, com e sem o SQL.
   trocar: ['tests/contas-trocar.mjs', 'tests/contas-curto.mjs', 'tests/e2e-trocar.cjs'],
+  // Sugestão de carga do dia (sobrecarga progressiva): contas puras + tela.
+  progressao: ['tests/contas-progressao.mjs', 'tests/e2e-progressao.cjs'],
   // Fluxo central do aluno em 320 px com letra grande: ✓ à vista, toques de 44 px, foco e textos simples.
   toque: ['tests/e2e-toque.cjs'],
   // Animações em CSS e movimento reduzido.

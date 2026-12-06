@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Apple, Coffee, Dumbbell, Moon, Salad, Soup, UtensilsCrossed } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Apple, Check, Coffee, Dumbbell, Moon, Salad, Soup, UtensilsCrossed } from 'lucide-react'
 import { createClient, getCurrentUser } from '@/lib/supabase/client'
 import { MISSING_SESSION, friendlyError } from '@/lib/errors'
 import { formatNutrient, type Nutrient } from '@/lib/nutrition'
@@ -16,6 +16,7 @@ import {
   type MealItem,
   type Plan,
 } from '@/lib/nutrition-plan'
+import { loadChecks, readLocalChecks, saveCheck, todayInSaoPaulo, writeLocalChecks } from '@/lib/nutrition-checks'
 import { cn } from '@/lib/cn'
 import { Alert } from '@/components/ui/alert'
 import { AnimatedNumber } from '@/components/ui/animated-number'
@@ -58,8 +59,19 @@ export default function StudentNutritionPage() {
   const [attempt, setAttempt] = useState(0)
   // Marca a "próxima" refeição pelo horário que o nutricionista definiu; atualiza a cada minuto e ao voltar para a aba.
   const [minutesNow, setMinutesNow] = useState(nowInSaoPaulo)
+  // "Comi": refeições marcadas hoje (o dia é o de São Paulo e vira à meia-noite com a tela aberta).
+  const [day, setDay] = useState(todayInSaoPaulo)
+  const [userId, setUserId] = useState('')
+  const [checks, setChecks] = useState<ReadonlySet<string>>(new Set())
+  const [checksReady, setChecksReady] = useState(false)
+  const pendingSaves = useRef(0)
+  // Alguma marcação não chegou ao banco (sem internet): o aparelho guarda e reenvia ao reconectar.
+  const unsaved = useRef(false)
   useEffect(() => {
-    const tick = () => setMinutesNow(nowInSaoPaulo())
+    const tick = () => {
+      setMinutesNow(nowInSaoPaulo())
+      setDay(todayInSaoPaulo())
+    }
     const timer = setInterval(tick, 60_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
@@ -80,6 +92,7 @@ export default function StudentNutritionPage() {
       try {
         const loaded = await loadPlan(supabase, user.id)
         if (!active) return
+        setUserId(user.id)
         if (loaded) saveNutritionCopy(user.id, loaded)
         else forgetNutritionCopy(user.id)
         setError('')
@@ -95,6 +108,7 @@ export default function StudentNutritionPage() {
         }
         const copy = readNutritionCopy(user.id)
         if (copy) {
+          setUserId(user.id)
           setError('')
           setFromCopy(true)
           setPlan(copy)
@@ -108,6 +122,47 @@ export default function StudentNutritionPage() {
       active = false
     }
   }, [supabase, attempt])
+
+  // Marcações de hoje: do banco, ou as do aparelho quando não há internet. Volta a subir ao reconectar.
+  useEffect(() => {
+    if (!userId || !plan) return
+    let active = true
+    const sync = async () => {
+      try {
+        const loaded = await loadChecks(supabase, userId, day)
+        if (!active || pendingSaves.current > 0) return
+        unsaved.current = false
+        setChecksReady(loaded.ready)
+        setChecks(new Set(loaded.ids))
+      } catch {
+        if (!active) return
+        setChecksReady(true)
+        setChecks(new Set(readLocalChecks(userId, day).ids))
+      }
+    }
+    void sync()
+    window.addEventListener('online', sync)
+    return () => {
+      active = false
+      window.removeEventListener('online', sync)
+    }
+  }, [supabase, userId, plan, day])
+
+  const toggleMeal = async (mealId: string) => {
+    if (!userId) return
+    const checked = !checks.has(mealId)
+    const next = new Set(checks)
+    if (checked) next.add(mealId)
+    else next.delete(mealId)
+    setChecks(next)
+    writeLocalChecks(userId, { day, ids: [...next], dirty: true })
+    pendingSaves.current += 1
+    const saved = await saveCheck(supabase, mealId, day, checked)
+    pendingSaves.current -= 1
+    if (!saved) unsaved.current = true
+    // Tudo gravado e nada em andamento: o aparelho não precisa mais reenviar.
+    if (!unsaved.current && pendingSaves.current === 0) writeLocalChecks(userId, { day, ids: readLocalChecks(userId, day).ids, dirty: false })
+  }
 
   const header = (
     <div className="px-1">
@@ -171,6 +226,11 @@ export default function StudentNutritionPage() {
   ]
   const partial = (['kcal', 'protein_g', 'carb_g', 'fat_g'] as Nutrient[]).some((nutrient) => totals.incomplete.includes(nutrient) && !allMissing(allItems, nutrient))
   const kcalMissing = allMissing(allItems, 'kcal')
+  // O que já foi comido hoje: só as refeições marcadas "Comi", pelas quantidades do plano.
+  const eaten = planTotals({ ...plan, meals: plan.meals.filter((meal) => checks.has(meal.id)) })
+  const eatenCount = meals.filter((meal) => checks.has(meal.id)).length
+  const kcalGoal = plan.targets.kcal ?? totals.values.kcal
+  const kcalPercent = kcalGoal > 0 ? Math.min(100, Math.round((eaten.values.kcal / kcalGoal) * 100)) : 0
 
   return (
     <div className="space-y-4">
@@ -208,6 +268,19 @@ export default function StudentNutritionPage() {
             <span className="pb-1.5 text-base font-semibold text-zinc-400">kcal</span>
           </p>
           {plan.targets.kcal !== null && <p className="mt-1.5 text-sm text-zinc-500">Meta do plano: {formatNutrient('kcal', plan.targets.kcal)} kcal</p>}
+          {checksReady && !kcalMissing && (
+            <div className="mt-4">
+              <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-zinc-300">
+                <span>Hoje você já comeu</span>
+                <span className="tabular-nums text-white">
+                  {formatNutrient('kcal', eaten.values.kcal)} <span className="text-zinc-500">de {formatNutrient('kcal', kcalGoal)} kcal</span>
+                </span>
+              </p>
+              <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-white/[0.08]">
+                <div className="h-full origin-left rounded-full bg-brand transition-transform duration-300" style={{ transform: `scaleX(${kcalPercent / 100})` }} />
+              </div>
+            </div>
+          )}
           <dl className="mt-5 grid grid-cols-3 gap-2">
             {macros.map(({ nutrient, key, label }) => {
               const target = plan.targets[key]
@@ -225,6 +298,9 @@ export default function StudentNutritionPage() {
                     )}
                   </dd>
                   {target !== null && <dd className="mt-1 text-xs text-zinc-500">meta {formatNutrient(nutrient, target)} g</dd>}
+                  {checksReady && eatenCount > 0 && !allMissing(allItems, nutrient) && (
+                    <dd className="mt-1 text-xs font-semibold text-brand">comeu {formatNutrient(nutrient, eaten.values[nutrient])} g</dd>
+                  )}
                 </div>
               )
             })}
@@ -287,6 +363,21 @@ export default function StudentNutritionPage() {
                         </li>
                       ))}
                     </ul>
+                    {checksReady && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleMeal(meal.id)}
+                        aria-pressed={checks.has(meal.id)}
+                        className={cn(
+                          'mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border px-4 text-base font-bold transition active:scale-[0.99]',
+                          checks.has(meal.id) ? 'border-brand bg-brand text-black' : 'border-line-strong bg-white/[0.04] text-white hover:bg-white/[0.08]',
+                        )}
+                      >
+                        <Check className="h-5 w-5" aria-hidden="true" />
+                        Comi
+                        <span className="sr-only"> — {meal.name}</span>
+                      </button>
+                    )}
                   </Tile>
                 </div>
               )

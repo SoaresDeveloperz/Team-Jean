@@ -234,7 +234,9 @@ let nutricaoDeleteMs = 0
 let nutricaoDeleteFail = false
 // /__nutricao/subs-off simula o banco sem o nutricao-substituicoes.sql (o resto da nutrição funciona).
 let substitutesEnabled = true
-const NUTRICAO_TABLES = ['foods', 'nutrition_plans', 'nutrition_meals', 'nutrition_meal_items', 'nutrition_item_substitutes']
+// /__nutricao/checks-off simula o banco sem o nutricao-registro.sql (o botão "Comi" some, o resto funciona).
+let checksEnabled = true
+const NUTRICAO_TABLES = ['foods', 'nutrition_plans', 'nutrition_meals', 'nutrition_meal_items', 'nutrition_item_substitutes', 'nutrition_meal_checks']
 const taco = (n, name, group_name, kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, cholesterol_mg, micros = {}) => ({ id: `taco-${n}`, source: 'taco', taco_number: n, name, group_name, kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, cholesterol_mg, micros, created_by: null, created_at: iso(-30) })
 const foods = [
   taco(3, 'Arroz, tipo 1, cozido', 'Cereais e derivados', 128, 2.5, 0.2, 28.1, 1.6, 1, 0, { moisture_pct: 69.1, ash_g: 0.1, ca_mg: 4, mg_mg: 2, mn_mg: 0.3, p_mg: 18, fe_mg: 0.1, k_mg: 15, cu_mg: 0.02, zn_mg: 0.5, retinol_ug: 0, b1_mg: 0, b2_mg: 0, b6_mg: 0, b3_mg: 0 }),
@@ -254,12 +256,13 @@ const nutrition_plans = []
 const nutrition_meals = []
 const nutrition_meal_items = []
 const nutrition_item_substitutes = []
+const nutrition_meal_checks = []
 
 // /__community/off simula o banco sem o community.sql.
 let communityEnabled = true
 const COMMUNITY_TABLES = ['community_posts', 'community_likes', 'community_comments']
 
-const tables = { profiles, exercises, assigned_workouts, assigned_workout_exercises, workout_sessions, session_sets, notifications, workout_templates, workout_template_exercises, community_posts, community_likes, community_comments, body_measurements, coach_notes, challenges, push_subscriptions, anamneses, student_billing, payments, coach_settings, foods, nutrition_plans, nutrition_meals, nutrition_meal_items, nutrition_item_substitutes }
+const tables = { profiles, exercises, assigned_workouts, assigned_workout_exercises, workout_sessions, session_sets, notifications, workout_templates, workout_template_exercises, community_posts, community_likes, community_comments, body_measurements, coach_notes, challenges, push_subscriptions, anamneses, student_billing, payments, coach_settings, foods, nutrition_plans, nutrition_meals, nutrition_meal_items, nutrition_item_substitutes, nutrition_meal_checks }
 
 
 // Esquema estrito (colunas e relações comprovadas pelo código antigo).
@@ -289,6 +292,7 @@ const SCHEMA = {
   nutrition_meals: ['id', 'plan_id', 'name', 'meal_time', 'position', 'created_at'],
   nutrition_meal_items: ['id', 'meal_id', 'food_id', 'grams', 'portion_text', 'position', 'created_at'],
   nutrition_item_substitutes: ['id', 'item_id', 'food_id', 'grams', 'portion_text', 'position', 'created_at'],
+  nutrition_meal_checks: ['id', 'student_id', 'meal_id', 'day', 'created_at'],
 }
 function columnsOf(table) {
   let columns = SCHEMA[table]
@@ -848,6 +852,7 @@ http
         storage: Object.fromEntries(Object.entries(BUCKETS).map(([id, bucket]) => [id, [...bucket.files.keys()]])),
         profiles: profiles.map(({ id, full_name, ...rest }) => ({ id, full_name, ...Object.fromEntries([...PROFILE_COLUMNS, ...GESTAO_COLUMNS.profiles].map((key) => [key, rest[key]])) })),
         body_measurements,
+        nutrition_meal_checks,
         coach_notes,
         challenges,
         notifications,
@@ -873,6 +878,10 @@ http
       nutricaoDeleteFail = url.searchParams.get('fail') === '1'
       return send(res, 200, { nutricaoDeleteMs, nutricaoDeleteFail })
     }
+    if (url.pathname === '/__nutricao/checks-off' || url.pathname === '/__nutricao/checks-on') {
+      checksEnabled = url.pathname.endsWith('-on')
+      return send(res, 200, { checksEnabled })
+    }
     if (url.pathname === '/__nutricao/subs-off' || url.pathname === '/__nutricao/subs-on') {
       substitutesEnabled = url.pathname.endsWith('-on')
       return send(res, 200, { substitutesEnabled })
@@ -883,6 +892,7 @@ http
       nutrition_meals.length = 0
       nutrition_meal_items.length = 0
       nutrition_item_substitutes.length = 0
+      nutrition_meal_checks.length = 0
       nutrition_plans.push({ id: 'plan-maria', student_id: 'u-student', responsible_name: 'Jean Souza', kcal_target: 1800, protein_target_g: 110, carb_target_g: 200, fat_target_g: 55, notes: 'Beba 2 litros de água por dia.', created_by: 'u-admin', created_at: iso(-3), updated_at: iso(-1) })
       nutrition_meals.push(
         { id: 'meal-cafe', plan_id: 'plan-maria', name: 'Café da manhã', meal_time: '07:30', position: 0, created_at: iso(-3) },
@@ -1000,7 +1010,7 @@ http
     if (!match || !tables[match[1]]) return send(res, 404, { message: 'not found ' + url.pathname })
     const table = match[1]
     if (lentoEnabled && req.method === 'GET' && table === 'assigned_workouts') await new Promise((resolve) => setTimeout(resolve, 20000))
-    if (NUTRICAO_TABLES.includes(table) && (!nutricaoEnabled || (table === 'nutrition_item_substitutes' && !substitutesEnabled))) {
+    if (NUTRICAO_TABLES.includes(table) && (!nutricaoEnabled || (table === 'nutrition_item_substitutes' && !substitutesEnabled) || (table === 'nutrition_meal_checks' && !checksEnabled))) {
       return send(res, 404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` })
     }
     if (COMMUNITY_TABLES.includes(table) && !communityEnabled) {
@@ -1047,6 +1057,7 @@ http
         if (table === 'foods') rows = requester ? rows : []
         else if (table === 'nutrition_plans') rows = rows.filter((row) => mine(row.student_id))
         else if (table === 'nutrition_meals') rows = rows.filter((row) => mine(nutrition_plans.find((plan) => plan.id === row.plan_id)?.student_id))
+        else if (table === 'nutrition_meal_checks') rows = rows.filter((row) => mine(row.student_id))
         else if (table === 'nutrition_item_substitutes') rows = rows.filter((row) => mealIsMine(nutrition_meal_items.find((item) => item.id === row.item_id)?.meal_id))
         else rows = rows.filter((row) => mealIsMine(row.meal_id))
       }
@@ -1134,6 +1145,29 @@ http
       const planOfItem = (itemId) => planOfMeal(nutrition_meal_items.find((item) => item.id === itemId)?.meal_id)
       const items = (Array.isArray(body) ? body : [body ?? {}]).map((item) => ({ ...item }))
 
+      if (table === 'nutrition_meal_checks') {
+        // Regras do nutricao-registro.sql: o aluno marca e desmarca as dele, só em refeição do próprio plano; uma por refeição e dia.
+        if (!user || (req.method === 'POST' && !(user.id && !admin))) return forbidden()
+        if (req.method === 'POST') {
+          const saved = []
+          for (const item of items) {
+            if (item.student_id && item.student_id !== user.id) return forbidden()
+            const mealOk = nutrition_plans.some((plan) => plan.student_id === user.id && nutrition_meals.some((meal) => meal.id === item.meal_id && meal.plan_id === plan.id))
+            if (!mealOk) return forbidden()
+            if (rows.some((row) => row.student_id === user.id && row.meal_id === item.meal_id && row.day === item.day)) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint "nutrition_meal_checks_unique"' })
+            const row = { id: item.id ?? crypto.randomUUID(), student_id: user.id, meal_id: item.meal_id, day: item.day, created_at: nowISO() }
+            rows.push(row)
+            saved.push(row)
+          }
+          return send(res, 201, wantsObject ? saved[0] : saved)
+        }
+        if (req.method === 'DELETE') {
+          const mine = applyFilters(rows, url.searchParams).filter((row) => row.student_id === user.id)
+          mine.forEach((row) => rows.splice(rows.indexOf(row), 1))
+          return send(res, 200, mine)
+        }
+        return send(res, 405, {})
+      }
       if (req.method === 'POST') {
         if (!admin) return forbidden()
         const saved = []
@@ -1203,6 +1237,7 @@ http
             }
           }
           if (table === 'nutrition_meals') {
+            nutrition_meal_checks.splice(0, nutrition_meal_checks.length, ...nutrition_meal_checks.filter((check) => check.meal_id !== row.id))
             nutrition_meal_items.filter((item) => item.meal_id === row.id).forEach((item) => dropSubstitutesOf(item.id))
             nutrition_meal_items.splice(0, nutrition_meal_items.length, ...nutrition_meal_items.filter((item) => item.meal_id !== row.id))
             touchPlan(row.plan_id)

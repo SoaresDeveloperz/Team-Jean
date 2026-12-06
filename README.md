@@ -337,10 +337,12 @@ brasileira, e o app calcula calorias e macros sozinho.
   responsável técnico. Painel recolhido **Vitaminas e minerais do dia** (soma das refeições, sem
   metas; "parcial" quando algum alimento não tem o dado). Abre **sem internet** pela cópia do
   aparelho, que sai ao sair da conta.
+- **"Comi":** em cada refeição o aluno toca em "Comi"; o cartão do dia mostra quanto já comeu da meta de calorias e de cada macro (pelas quantidades do plano). Marca e desmarca; funciona sem internet e sobe sozinho ao reconectar, sem duplicar. O treinador não vê as marcações ainda. Sem o SQL, o botão some.
 - **Banco:** rode, nesta ordem, [`supabase/nutricao.sql`](supabase/nutricao.sql),
   [`supabase/nutricao-taco.sql`](supabase/nutricao-taco.sql) e
   [`supabase/nutricao-plano.sql`](supabase/nutricao-plano.sql) e, para as substituições de alimentos,
-  [`supabase/nutricao-substituicoes.sql`](supabase/nutricao-substituicoes.sql) (idempotentes). O aluno lê só o
+  [`supabase/nutricao-substituicoes.sql`](supabase/nutricao-substituicoes.sql) e, para o botão "Comi",
+  [`supabase/nutricao-registro.sql`](supabase/nutricao-registro.sql) (idempotentes). O aluno lê só o
   plano dele; só o treinador grava. Alimento que está num plano não é apagado, e o alimento
   próprio em uso não muda de valores. Sem os arquivos, a aba do treinador pede para rodá-los e o
   aluno só vê "ainda não foi montado".

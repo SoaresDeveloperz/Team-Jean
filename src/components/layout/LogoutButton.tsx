@@ -9,6 +9,7 @@ import { cancelPushOnLogout } from '@/lib/push/client'
 import { clearActiveSession } from '@/lib/active-session'
 import { clearSavedWorkouts } from '@/lib/workout-session'
 import { clearSavedNutrition } from '@/lib/nutrition-plan'
+import { clearLocalChecks } from '@/lib/nutrition-checks'
 import { cn } from '@/lib/cn'
 
 export function LogoutButton({ className, showLabel = false }: { className?: string; showLabel?: boolean }) {
@@ -31,6 +32,7 @@ export function LogoutButton({ className, showLabel = false }: { className?: str
     clearSavedWorkouts()
     // O plano de alimentação (dado de saúde) também é desta conta.
     clearSavedNutrition()
+    clearLocalChecks()
     // As telas guardadas para uso offline eram desta conta.
     navigator.serviceWorker?.controller?.postMessage({ type: 'clear-pages' })
     router.replace('/login')

@@ -29,7 +29,8 @@ comment on table public.nutrition_meal_checks is
   'Refeições que o aluno marcou como feitas, por dia. Dado de saúde: cada aluno lê só as suas.';
 
 alter table public.nutrition_meal_checks enable row level security;
-revoke all on public.nutrition_meal_checks from anon;
+-- O Supabase dá tudo a quem é logado em tabela nova: tira e devolve só o que o app usa.
+revoke all on public.nutrition_meal_checks from anon, authenticated;
 grant select, insert, delete on public.nutrition_meal_checks to authenticated;
 
 drop policy if exists "nutrition_meal_checks: aluno lê as suas, treinador lê tudo" on public.nutrition_meal_checks;

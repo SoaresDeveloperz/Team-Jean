@@ -224,3 +224,11 @@ As decisões de 2026-10-21 são registros retroativos: foram tomadas antes de os
 - **Regras:** só com o registro anterior de todas as séries de trabalho; vale a menor carga entre elas; passo de 1 kg abaixo de 20 kg e 2,5 kg a partir daí; a meta de carga do treinador manda (nesse caso nada aparece); some depois de digitar, aplicar ou marcar uma série. Só sugere: o aluno decide.
 - **Sem banco, sem SQL, sem dado novo:** usa o "anterior" que o treino já carrega, e funciona sem internet. Código em `src/lib/progression.ts`.
 - **Limite conhecido:** o passo é fixo e não sabe se o exercício é de barra ou halter; melhorar se o Jean pedir passo por exercício.
+
+## 2026-12-06 — "Comi" no plano alimentar (ideia do dono, com captura de tela de outro app)
+- Pedido: o dono achou interessante ter o cartão "o que já comi hoje" (calorias e macros contra a meta), como num app de contagem de calorias.
+- **Opções:** (A) o aluno marca as refeições do plano como feitas e o cartão soma o plano das marcadas; (B) registro livre de alimento e quantidade, como nos apps de contagem.
+- **Decidido: A.** Combina com um plano prescrito pelo nutricionista, é um toque por refeição (serve ao aluno mais velho), não obriga a digitar nem a pesar tudo e evita o efeito de contagem obsessiva de calorias. B fica de fora: pede busca de alimento a cada refeição, muito mais tela e mais dado de saúde.
+- **Regras:** o dia é o de São Paulo; uma marcação por refeição e dia; o id nasce no aparelho e repetir é ignorado (nunca duplica). Sem internet fica no aparelho e sobe ao reconectar (o aparelho manda). O que se mostra por refeição continua sendo só calorias (decisão da nutrição mantida); as macros comidas aparecem só no total do dia.
+- **Banco:** `supabase/nutricao-registro.sql` (tabela `nutrition_meal_checks`; o aluno lê, marca e desmarca só as dele, só em refeição do próprio plano; o treinador só lê). **O dono precisa rodar esse arquivo no Supabase;** sem ele o botão some e o resto funciona.
+- **Limite conhecido:** o treinador ainda não vê as marcações (só o aluno); mostrar a adesão na ficha é o próximo passo natural. Marcação de dias anteriores não é exibida.

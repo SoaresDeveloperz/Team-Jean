@@ -363,6 +363,71 @@ async function login(page, who) {
   const subsStudent = await subsSummary.textContent()
   check('aluna: a opção mostra a quantidade (90 g) e o nome, sem macros', subsStudent.includes('90 g') && subsStudent.includes('Pão, trigo, francês') && subsStudent.includes('mesmas calorias') && !/proteína|carboidrato|gordura/i.test(subsStudent), subsStudent)
   check('aluna: o botão "Trocar por outro alimento" tem 44 px ou mais', (await subsSummary.locator('summary').evaluate((element) => element.getBoundingClientRect().height)) >= 43.5)
+  // ------------------------------------------------ "Comi": marcar a refeição e acompanhar o dia
+  const checksNow = async () => (await (await fetch(`${MOCK}/__state`)).json()).nutrition_meal_checks
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+  const comi = maria.locator('section[aria-labelledby]', { hasText: 'Almoço' }).locator('button[aria-pressed]')
+  const pressed = (value) => maria.waitForFunction((expected) => [...document.querySelectorAll('button[aria-pressed]')].some((button) => button.getAttribute('aria-pressed') === expected), value)
+  const serverHas = async (count) => {
+    for (let i = 0; i < 25; i += 1) {
+      if ((await checksNow()).length === count) return true
+      await maria.waitForTimeout(200)
+    }
+    return false
+  }
+  check('"Comi": o plano começa com 0 comido e sem refeição marcada', text.includes('Hoje você já comeu') && text.includes('de 1.800 kcal') && (await comi.getAttribute('aria-pressed')) === 'false')
+  check('"Comi": o botão tem 44 px ou mais de altura e diz a refeição para o leitor de tela', (await comi.evaluate((element) => element.getBoundingClientRect().height)) >= 43.5 && (await comi.textContent()).includes('Almoço'))
+  await comi.click()
+  await pressed('true')
+  const afterLunch = await maria.textContent('main')
+  check('"Comi": marcar o almoço soma as calorias ao dia e mostra quanto comeu de cada macro', !/\b0 de 1\.800 kcal/.test(afterLunch) && /comeu [\d,.]+ g/.test(afterLunch), afterLunch.slice(0, 500))
+  check('"Comi": a marcação chega ao banco, com o aluno e o dia de hoje', await (async () => { await serverHas(1); const rows = await checksNow(); return rows.length === 1 && rows[0].student_id === 'u-student' && rows[0].day === today })())
+  await maria.reload()
+  await maria.waitForSelector('button[aria-pressed="true"]')
+  check('"Comi": depois de recarregar a refeição continua marcada', (await comi.getAttribute('aria-pressed')) === 'true')
+  // Sem internet: a marcação fica no aparelho e sobe quando a conexão volta, sem duplicar.
+  const goOffline = () => maria.route('**/rest/v1/nutrition_meal_checks**', (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()))
+  const goOnline = async () => {
+    await maria.unroute('**/rest/v1/nutrition_meal_checks**')
+    await maria.evaluate(() => window.dispatchEvent(new Event('online')))
+  }
+  await goOffline()
+  await comi.click()
+  await pressed('false')
+  await maria.waitForTimeout(300)
+  check('sem internet: desmarcar aparece na tela, mas o banco ainda tem a marcação', (await checksNow()).length === 1)
+  await goOnline()
+  check('ao voltar a internet: a desmarcação chega ao banco', await serverHas(0))
+  await goOffline()
+  await comi.click()
+  await pressed('true')
+  await maria.waitForTimeout(300)
+  check('sem internet: marcar aparece na tela, mas o banco ainda não recebeu', (await checksNow()).length === 0)
+  await goOnline()
+  check('ao voltar a internet: a marcação sobe', await serverHas(1))
+  await maria.evaluate(() => window.dispatchEvent(new Event('online')))
+  await maria.waitForTimeout(500)
+  check('reenviar não duplica', (await checksNow()).length === 1)
+  await comi.click()
+  await pressed('false')
+  check('desmarcar com internet apaga a marcação do banco', await serverHas(0))
+  await comi.click()
+  await pressed('true')
+  check('marcar de novo grava uma só vez', await serverHas(1))
+  const axeChecks = await runAxe(maria)
+  check('axe: tela Alimentação com a refeição marcada sem violações', axeChecks.length === 0, JSON.stringify(axeChecks).slice(0, 700))
+  // Banco sem o SQL do registro: o botão "Comi" some e o plano segue normal.
+  await mock('/__nutricao/checks-off')
+  await maria.reload()
+  await maria.waitForSelector('section[aria-labelledby]')
+  await maria.waitForTimeout(400)
+  text = await maria.textContent('main')
+  check('sem o SQL do "Comi": o plano abre, sem botão nem barra do dia', text.includes('4 colheres de servir') && (await maria.locator('button[aria-pressed]').count()) === 0 && !text.includes('Hoje você já comeu'))
+  await mock('/__nutricao/checks-on')
+  await maria.reload()
+  await maria.waitForSelector('button[aria-pressed="true"]')
+  text = await maria.textContent('main')
+
   check('total parcial avisado numa frase só (leite sem calorias na TACO), sem lista de nutrientes', text.includes('Alguns alimentos não têm todos os dados; o total real pode ser um pouco maior.') && !/Total parcial/.test(text))
   // Vitaminas e minerais do dia (recolhido; abre ao tocar).
   const microsButton = maria.getByRole('button', { name: 'Vitaminas e minerais do dia' })

@@ -63,7 +63,8 @@ create trigger touch_nutrition_plan_substitutes
 
 -- Permissões
 alter table public.nutrition_item_substitutes enable row level security;
-revoke all on public.nutrition_item_substitutes from anon;
+-- O Supabase dá tudo a quem é logado em tabela nova: tira e devolve só o que o app usa.
+revoke all on public.nutrition_item_substitutes from anon, authenticated;
 grant select, insert, update, delete on public.nutrition_item_substitutes to authenticated;
 
 drop policy if exists "nutrition_item_substitutes: aluno lê as suas, treinador lê tudo" on public.nutrition_item_substitutes;

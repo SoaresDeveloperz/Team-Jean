@@ -33,6 +33,8 @@ const SUITES = {
   trocar: ['tests/contas-trocar.mjs', 'tests/contas-curto.mjs', 'tests/e2e-trocar.cjs'],
   // Sugestão de carga do dia (sobrecarga progressiva): contas puras + tela.
   progressao: ['tests/contas-progressao.mjs', 'tests/e2e-progressao.cjs'],
+  // Treino presencial: o treinador lança as cargas do aluno (ficha, logbook, finalizar, sem o SQL).
+  presencial: ['tests/e2e-presencial.cjs'],
   // Fluxo central do aluno em 320 px com letra grande: ✓ à vista, toques de 44 px, foco e textos simples.
   toque: ['tests/e2e-toque.cjs'],
   // Animações em CSS e movimento reduzido.

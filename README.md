@@ -427,3 +427,10 @@ brasileira, e o app calcula calorias e macros sozinho.
 - `pnpm lint`: ESLint
 - `pnpm typecheck`: TypeScript
 - `pnpm test:build`, `pnpm test:e2e`, `pnpm test:sql`: testes (veja acima)
+
+## Treino presencial (pedido do Jean)
+
+Na ficha do aluno, o botão **Treino presencial** deixa o treinador abrir o treino do aluno, lançar as cargas
+e finalizar, como um caderno de treino. A sessão vale para o aluno (histórico e frequência) e fica marcada
+como lançada pelo treinador. Precisa rodar [`supabase/treino-presencial.sql`](supabase/treino-presencial.sql)
+(idempotente); sem ele a tela mostra um aviso. Testes: `node tests/run.mjs presencial` e `tests/sql/rls-presencial.sql`.

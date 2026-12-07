@@ -210,6 +210,10 @@ const gifRequests = []
 // /__curto/longo cria o "Treino D - Longo" (6 exercícios, ~60 min) para a Maria.
 let curtoEnabled = true
 
+// --- Treino presencial (supabase/treino-presencial.sql) ---
+// /__presencial/off simula o banco sem o treino-presencial.sql (sem a coluna logged_by_coach).
+let presencialEnabled = true
+
 // --- Trocar exercício (supabase/trocar-exercicio.sql) ---
 // /__trocar/off simula o banco sem o trocar-exercicio.sql (sem essential, alternatives e swaps);
 // /__trocar/seed prepara o Treino A (alternativa do Jean, essencial sem alternativa) e o D (essencial).
@@ -301,6 +305,7 @@ function columnsOf(table) {
   if (table === 'exercises' && exerciciosEnabled) columns = [...columns, 'media_id']
   if (table === 'workout_sessions' && curtoEnabled) columns = [...columns, 'short_mode']
   if (table === 'workout_sessions' && trocarEnabled) columns = [...columns, 'swaps']
+  if (table === 'workout_sessions' && presencialEnabled) columns = [...columns, 'logged_by_coach']
   if (SWAP_TABLES.includes(table) && trocarEnabled) columns = [...columns, 'essential', 'alternatives']
   if (table === 'assigned_workouts' && rotinaEnabled) columns = [...columns, 'weekday', 'position', 'rotate_days']
   return columns
@@ -713,6 +718,10 @@ http
     if (url.pathname === '/__exercicios/off' || url.pathname === '/__exercicios/on') {
       exerciciosEnabled = url.pathname.endsWith('/on')
       return send(res, 200, { exerciciosEnabled })
+    }
+    if (url.pathname === '/__presencial/off' || url.pathname === '/__presencial/on') {
+      presencialEnabled = url.pathname.endsWith('/on')
+      return send(res, 200, { presencialEnabled })
     }
     if (url.pathname === '/__curto/off' || url.pathname === '/__curto/on') {
       curtoEnabled = url.pathname.endsWith('/on')
@@ -1492,9 +1501,21 @@ http
         if (item.media_id != null && !MEDIA_ID.test(String(item.media_id))) return violates('exercises_media_id_check')
       }
     }
+    if (table === 'workout_sessions' && req.method === 'POST') {
+      // RLS do treino-presencial.sql: o aluno cria as suas; só o treinador cria no nome de um aluno (com treino dele) e marca logged_by_coach.
+      for (const item of Array.isArray(body) ? body : [body ?? {}]) {
+        if (item.logged_by_coach !== undefined && !presencialEnabled) return send(res, 400, { code: 'PGRST204', message: "Could not find the 'logged_by_coach' column of 'workout_sessions' in the schema cache" })
+        if (item.student_id !== user?.id) {
+          const allowed = isAdminUser(user) && item.logged_by_coach === true && assigned_workouts.some((workout) => workout.id === item.assigned_workout_id && workout.student_id === item.student_id)
+          if (!allowed) return forbidden()
+        }
+        if (item.logged_by_coach && !isAdminUser(user)) item.logged_by_coach = false
+      }
+    }
     if (req.method === 'POST') {
       const items = (Array.isArray(body) ? body : [body]).map((item) => ({
         id: `${table}-new-${++idCounter}`,
+        ...(table === 'workout_sessions' && presencialEnabled ? { logged_by_coach: false } : {}),
         ...(table === 'exercises' ? { video_url: null, media_id: null } : {}),
         ...(SWAP_TABLES.includes(table) && trocarEnabled ? { essential: false, alternatives: [] } : {}),
         ...(columnsOf(table).includes('created_at') ? { created_at: new Date().toISOString() } : {}),

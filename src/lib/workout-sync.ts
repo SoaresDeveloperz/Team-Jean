@@ -9,7 +9,14 @@ import type { createClient } from './supabase/client'
 
 type Supabase = ReturnType<typeof createClient>
 
-export type QueuedSession = { id: string; assigned_workout_id: string; student_id: string; status: 'in_progress' }
+export type QueuedSession = {
+  id: string
+  assigned_workout_id: string
+  student_id: string
+  status: 'in_progress'
+  // Treino presencial: lançado pelo treinador no nome do aluno (supabase/treino-presencial.sql).
+  logged_by_coach?: true
+}
 export type QueuedSet = {
   id: string
   session_id: string
@@ -24,7 +31,8 @@ export type QueuedSet = {
 }
 export type FinishPatch = {
   completed_at: string
-  session_rpe: number
+  // Treino presencial não tem o esforço do aluno: vai sem nota.
+  session_rpe: number | null
   status: 'completed'
   feedback?: string | null
   feedback_tags?: string[]

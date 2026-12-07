@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ClipboardList,
   ChartLine,
+  Dumbbell,
   HeartPulse,
   KeyRound,
   LayoutList,
@@ -547,6 +548,12 @@ export default function AdminStudentsPage() {
                         <Megaphone className="h-4 w-4" aria-hidden="true" /> Avisar
                       </Link>
                     </div>
+                    <Link
+                      href={`/admin/students/${detail.id}/presencial`}
+                      className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-brand/40 bg-brand-soft text-xs font-black uppercase tracking-wider text-brand"
+                    >
+                      <Dumbbell className="h-4 w-4" aria-hidden="true" /> Treino presencial
+                    </Link>
 
                     <section aria-labelledby="detail-workouts">
                       <div className="mb-2 flex items-center justify-between">

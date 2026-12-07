@@ -232,3 +232,9 @@ As decisões de 2026-10-21 são registros retroativos: foram tomadas antes de os
 - **Regras:** o dia é o de São Paulo; uma marcação por refeição e dia; o id nasce no aparelho e repetir é ignorado (nunca duplica). Sem internet fica no aparelho e sobe ao reconectar (o aparelho manda). O que se mostra por refeição continua sendo só calorias (decisão da nutrição mantida); as macros comidas aparecem só no total do dia.
 - **Banco:** `supabase/nutricao-registro.sql` (tabela `nutrition_meal_checks`; o aluno lê, marca e desmarca só as dele, só em refeição do próprio plano; o treinador só lê). **O dono precisa rodar esse arquivo no Supabase;** sem ele o botão some e o resto funciona.
 - **Limite conhecido:** o treinador ainda não vê as marcações (só o aluno); mostrar a adesão na ficha é o próximo passo natural. Marcação de dias anteriores não é exibida.
+
+## 2026-12-07 — Treino presencial (pedido do Jean)
+
+- Pergunta: como dar controle de frequência dos alunos presenciais, que nem sempre anotam o treino?
+- Decisão: botão "Treino presencial" na ficha do aluno; o treinador lança as séries pelo aluno reaproveitando a tela e a fila sem internet do treino. A sessão é do aluno e leva `logged_by_coach` (só o treinador consegue marcar, por política e gatilho).
+- Limites aceitos: não retoma sessão se o treinador sair no meio, não detecta recorde, não tem nota de esforço. É preciso rodar `supabase/treino-presencial.sql`.

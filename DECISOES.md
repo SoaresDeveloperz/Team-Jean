@@ -238,3 +238,8 @@ As decisões de 2026-10-21 são registros retroativos: foram tomadas antes de os
 - Pergunta: como dar controle de frequência dos alunos presenciais, que nem sempre anotam o treino?
 - Decisão: botão "Treino presencial" na ficha do aluno; o treinador lança as séries pelo aluno reaproveitando a tela e a fila sem internet do treino. A sessão é do aluno e leva `logged_by_coach` (só o treinador consegue marcar, por política e gatilho).
 - Limites aceitos: não retoma sessão se o treinador sair no meio, não detecta recorde, não tem nota de esforço. É preciso rodar `supabase/treino-presencial.sql`.
+
+## 2026-12-08 — Fecha as políticas "Acesso livre" do banco (achado ao testar o treino presencial)
+
+- Achado: 7 políticas `using (true)` criadas à mão no painel do Supabase davam a qualquer aluno logado leitura e escrita em treinos, séries, sessões, avisos e perfis de todos; mais 4 políticas amplas em `profiles` (editar e ler todos, inserir). Troca de papel já era barrada pelo gatilho `protect_profile_role`.
+- Feito: `supabase/fechar-acessos-livres.sql` (aplicado em produção). Testado em transação desfeita: treinador segue lançando; aluno vê só o que é dele, não cria sessão no nome de outro, não vira admin; ranking da comunidade segue pela função `community_members()`.
